@@ -1,5 +1,6 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { createRegistry } from "../../src/engine/index.js";
 import type { CommandDefinition } from "../../src/engine/command.js";
@@ -12,8 +13,11 @@ import type { CommandDefinition } from "../../src/engine/command.js";
  * that does not import it. This walks the command directory and asserts that
  * every exported definition actually reached the registry.
  */
-const COMMANDS_DIR = new URL("../../src/engine/commands/", import.meta.url)
-  .pathname;
+// fileURLToPath rather than `.pathname`, which keeps a leading slash before the
+// drive letter on Windows.
+const COMMANDS_DIR = fileURLToPath(
+  new URL("../../src/engine/commands/", import.meta.url),
+);
 
 function isCommandDefinition(value: unknown): value is CommandDefinition {
   if (typeof value !== "object" || value === null) {

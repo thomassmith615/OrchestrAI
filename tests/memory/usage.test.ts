@@ -114,7 +114,7 @@ describe("compactMemory", () => {
     expect(result.after).toBe(2);
     expect(result.removedDamaged).toBe(1);
     expect(result.removedDuplicate).toBe(1);
-    expect(fs.files.has(result.archivedTo)).toBe(true);
+    expect(fs.exists(result.archivedTo)).toBe(true);
     expect(readMemory(fs, STATE).records.map((r) => r.id)).toEqual(["b", "a"]);
   });
 

@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildBaseContext, enforceRequirements } from "../../src/cli/context.js";
 import { EXIT_CODES } from "../../src/core/errors.js";
@@ -22,7 +23,7 @@ describe("buildBaseContext", () => {
       [],
     );
 
-    expect(base.workspace?.root).toBe("/repo");
+    expect(base.workspace?.root).toBe(resolve("/repo"));
     expect(base.config?.values.provider).toBe("openai");
     expect(base.configError).toBeUndefined();
   });

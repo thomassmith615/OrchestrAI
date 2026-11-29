@@ -1,3 +1,4 @@
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { resolveWorkspace } from "../../src/core/workspace.js";
 import { fakeFileSystem } from "../support/fakes.js";
@@ -8,9 +9,11 @@ describe("resolveWorkspace", () => {
 
     const workspace = resolveWorkspace("/repo/src/deep/nested", fs);
 
-    expect(workspace?.root).toBe("/repo");
-    expect(workspace?.configPath).toBe("/repo/orchestrai.config.json");
-    expect(workspace?.stateDir).toBe("/repo/.orchestrai");
+    // resolve() so the expectation holds where "/repo" gains a drive letter.
+    const root = resolve("/repo");
+    expect(workspace?.root).toBe(root);
+    expect(workspace?.configPath).toBe(join(root, "orchestrai.config.json"));
+    expect(workspace?.stateDir).toBe(join(root, ".orchestrai"));
   });
 
   it("reports whether the state directory exists", () => {

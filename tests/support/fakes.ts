@@ -24,10 +24,22 @@ export interface FakeFileSystem extends FileSystemHost {
   readonly dirs: Set<string>;
 }
 
+/**
+ * The fake models a POSIX filesystem. Code under test builds paths with
+ * `node:path`, which joins with backslashes on Windows, so every path is
+ * normalised on the way in or the suite cannot run there. `resolve("/repo")`
+ * becomes `C:\repo` there, so a drive letter is dropped as well: the fake has
+ * one root.
+ */
+const posix = (path: string): string =>
+  path.replace(/\\/g, "/").replace(/^[A-Za-z]:(?=\/)/, "");
+
 export function fakeFileSystem(
   seed: Readonly<Record<string, string>> = {},
 ): FakeFileSystem {
-  const files = new Map<string, string>(Object.entries(seed));
+  const files = new Map<string, string>(
+    Object.entries(seed).map(([path, content]) => [posix(path), content]),
+  );
   const dirs = new Set<string>();
 
   // Walk all the way to the root. Stopping at the first known ancestor is
@@ -48,23 +60,24 @@ export function fakeFileSystem(
   return {
     files,
     dirs,
-    exists: (path: string): boolean => files.has(path) || dirs.has(path),
+    exists: (path: string): boolean => files.has(posix(path)) || dirs.has(posix(path)),
     readFile: (path: string): string => {
-      const content = files.get(path);
+      const content = files.get(posix(path));
       if (content === undefined) {
         throw new Error(`ENOENT: ${path}`);
       }
       return content;
     },
     writeFile: (path: string, content: string): void => {
-      files.set(path, content);
-      registerAncestors(path);
+      files.set(posix(path), content);
+      registerAncestors(posix(path));
     },
     mkdir: (path: string): void => {
-      dirs.add(path);
-      registerAncestors(`${path}/x`);
+      dirs.add(posix(path));
+      registerAncestors(`${posix(path)}/x`);
     },
-    readDir: (path: string): readonly DirEntry[] => {
+    readDir: (rawPath: string): readonly DirEntry[] => {
+      const path = posix(rawPath);
       const prefix = path.endsWith("/") ? path : `${path}/`;
       const seen = new Map<string, boolean>();
 
@@ -95,7 +108,7 @@ export function fakeFileSystem(
         isDirectory,
       }));
     },
-    size: (path: string): number => Buffer.byteLength(files.get(path) ?? "", "utf8"),
+    size: (path: string): number => Buffer.byteLength(files.get(posix(path)) ?? "", "utf8"),
   };
 }
 
