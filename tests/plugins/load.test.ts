@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { grantHosts, isPlugin, loadPlugins, PERMISSIONS } from "../../src/plugins/index.js";
 import { createLogger } from "../../src/core/logger.js";
@@ -24,7 +27,8 @@ async function load(
     hosts: fakeHosts({ fs: fakeFileSystem({ "/repo/a.ts": "x" }) }),
     logger: createLogger({ level: "silent" }),
     load: (specifier) => {
-      const found = modules[specifier];
+      // Relative specifiers are joined to the root with the platform separator.
+      const found = modules[specifier.replace(/\\/g, "/")];
       return found === undefined
         ? Promise.reject(new Error(`Cannot find module ${specifier}`))
         : Promise.resolve(found);
@@ -140,6 +144,34 @@ describe("grantHosts", () => {
   it("covers every declared permission", () => {
     for (const permission of PERMISSIONS) {
       expect(() => grantHosts(hosts, [permission])).not.toThrow();
+    }
+  });
+});
+
+describe("the default module loader", () => {
+  it("loads a local plugin file from disk", async () => {
+    // The one test here that touches disk, because the defect it pins was in
+    // turning a real path into something import() accepts: on Windows an
+    // absolute path is not a URL, and every local plugin failed to load.
+    const root = mkdtempSync(join(tmpdir(), "orch-plugin-"));
+
+    try {
+      writeFileSync(
+        join(root, "disk.mjs"),
+        'export default { name: "disk", version: "1.0.0", permissions: [] };\n',
+      );
+
+      const result = await loadPlugins({
+        root,
+        specifiers: ["./disk.mjs"],
+        hosts: fakeHosts(),
+        logger: createLogger({ level: "silent" }),
+      });
+
+      expect(result.failed).toEqual([]);
+      expect(result.loaded.map((entry) => entry.plugin.name)).toEqual(["disk"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });

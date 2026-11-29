@@ -6,6 +6,7 @@
  * worse than one that says why it did not load.
  */
 import { isAbsolute, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { isPlugin } from "./types.js";
 import type { Permission, Plugin, PluginContext } from "./types.js";
 import type { Hosts } from "../core/hosts.js";
@@ -29,7 +30,13 @@ export interface LoadResult {
 /** Injectable so tests can supply modules without touching disk. */
 export type ModuleLoader = (specifier: string) => Promise<unknown>;
 
-const nodeLoader: ModuleLoader = (specifier: string) => import(specifier);
+/**
+ * A local plugin resolves to an absolute path, and `import()` takes a URL.
+ * On POSIX the two happen to coincide; on Windows `C:\...` reads as a URL
+ * with the scheme `c:` and every local plugin failed to load.
+ */
+const nodeLoader: ModuleLoader = (specifier: string) =>
+  import(isAbsolute(specifier) ? pathToFileURL(specifier).href : specifier);
 
 /**
  * Grants only what was declared. A plugin without `network` never receives an
