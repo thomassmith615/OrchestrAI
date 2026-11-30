@@ -37,6 +37,16 @@ describe("scanRepository", () => {
     expect(summary.files.map((file) => file.path)).toEqual(["src/a.ts"]);
   });
 
+  it("always excludes its own state directory, so old proposals never reach a prompt", () => {
+    const summary = scan({
+      "/repo/.orchestrai/proposals/1/files/src/a.ts": "rejected attempt",
+      "/repo/.orchestrai/usage.jsonl": "{}",
+      "/repo/src/a.ts": "x",
+    });
+
+    expect(summary.files.map((file) => file.path)).toEqual(["src/a.ts"]);
+  });
+
   it("honours the root gitignore and prunes ignored directories", () => {
     const summary = scan({
       "/repo/.gitignore": "node_modules/\ndist/\n*.log",

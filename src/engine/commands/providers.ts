@@ -6,6 +6,7 @@
  * money and requires network access.
  */
 import { createProvider, listProviders } from "../../providers/index.js";
+import { needsCredential } from "../../providers/types.js";
 import { EXIT_CODES, describeError, isOrchestraiError } from "../../core/errors.js";
 import { requireConfig } from "../command.js";
 import type { ExitCode } from "../../core/errors.js";
@@ -94,7 +95,10 @@ export const providersCommand: CommandDefinition<ProvidersData> = {
         selected: isSelected,
         credentialEnv: descriptor.credentialEnv,
         credentialPresent: credential !== undefined && credential !== "",
-        credentialRequired: descriptor.credentialRequired !== false,
+        credentialRequired: needsCredential(
+          descriptor,
+          isSelected ? config.values.baseUrl : null,
+        ),
         defaultModel: descriptor.defaultModel,
         streaming: descriptor.capabilities.streaming,
       };

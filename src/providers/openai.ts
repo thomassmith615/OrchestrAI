@@ -6,11 +6,14 @@
  * That is the whole point of Charter Principle 1: supporting another endpoint
  * is configuration, not code.
  *
+ * A local runtime (localhost, 127.0.0.0/8, ::1) needs no key: none is asked
+ * for, and no authorization header is sent unless one is set anyway.
+ *
  * There is no default model. An endpoint that routes to many vendors has no
  * sensible default, and guessing one produces a confusing 404 rather than a
  * clear "set a model".
  */
-import { ProviderError } from "./types.js";
+import { isLocalEndpoint, ProviderError } from "./types.js";
 import { retryAfterMs } from "./resilience.js";
 import type { HttpHost, HttpResponse } from "../core/hosts.js";
 import type {
@@ -131,10 +134,12 @@ function buildBody(
 
 function requireCredential(
   env: Readonly<Record<string, string | undefined>>,
-): string {
+  baseUrl: string,
+): string | null {
   const key = env[CREDENTIAL_ENV];
 
   if (key === undefined || key === "") {
+    if (isLocalEndpoint(baseUrl)) return null;
     throw new ProviderError(
       "openai",
       "credentials",
@@ -148,7 +153,7 @@ function requireCredential(
 
 async function send(
   http: HttpHost,
-  apiKey: string,
+  apiKey: string | null,
   body: string,
   baseUrl: string,
   stream: boolean,
@@ -160,7 +165,7 @@ async function send(
       method: "POST",
       headers: {
         "content-type": "application/json",
-        authorization: `Bearer ${apiKey}`,
+        ...(apiKey === null ? {} : { authorization: `Bearer ${apiKey}` }),
         ...(stream ? { accept: "text/event-stream" } : {}),
       },
       body,
@@ -197,6 +202,7 @@ export const openaiProvider: ProviderDescriptor = {
   id: "openai",
   displayName: "OpenAI compatible",
   credentialEnv: CREDENTIAL_ENV,
+  credentialRequiredAt: (baseUrl) => !isLocalEndpoint(baseUrl ?? DEFAULT_BASE_URL),
   defaultModel: DEFAULT_MODEL,
   capabilities: { streaming: true, tools: true, contextTokens: 128_000 },
 
@@ -216,7 +222,7 @@ export const openaiProvider: ProviderDescriptor = {
         const model = request.model ?? configuredModel;
         const response = await send(
           options.http,
-          requireCredential(options.env),
+          requireCredential(options.env, baseUrl),
           buildBody(request, model, false),
           baseUrl,
           false,
@@ -252,7 +258,7 @@ export const openaiProvider: ProviderDescriptor = {
         const model = request.model ?? configuredModel;
         const response = await send(
           options.http,
-          requireCredential(options.env),
+          requireCredential(options.env, baseUrl),
           buildBody(request, model, true),
           baseUrl,
           true,

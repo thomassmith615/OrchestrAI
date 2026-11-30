@@ -8,6 +8,7 @@
 import { join } from "node:path";
 import { configScope, isIgnored, parseIgnoreFile } from "./ignore.js";
 import { detectLanguage, isBinaryName } from "./languages.js";
+import { STATE_DIR_NAME } from "../core/workspace.js";
 import type { IgnoreScope } from "./ignore.js";
 import type { FileSystemHost } from "../core/hosts.js";
 
@@ -55,8 +56,13 @@ export interface ScanOptions {
   readonly maxFiles?: number;
 }
 
-/** Always excluded, regardless of what .gitignore says. */
-const ALWAYS_IGNORED: ReadonlySet<string> = new Set([".git"]);
+/**
+ * Always excluded, regardless of what .gitignore says. Orchestrai's own state
+ * directory is among them: packing it sent earlier proposals, including
+ * rejected and failed ones, back to the model as if they were project source,
+ * and grew every prompt by every proposal ever made.
+ */
+const ALWAYS_IGNORED: ReadonlySet<string> = new Set([".git", STATE_DIR_NAME]);
 
 function readScope(
   fs: FileSystemHost,

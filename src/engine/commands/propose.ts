@@ -16,8 +16,10 @@ import {
   listProposals,
   nextProposalId,
   parseChangeBlocks,
+  ProposalParseError,
   requireProposal,
   saveProposal,
+  saveUnparsed,
   setStatus,
 } from "../../proposals/index.js";
 import { detectToolchain, readGitStatus } from "../../repo/index.js";
@@ -130,14 +132,30 @@ export const proposeCommand: CommandDefinition<ProposeData> = {
         : { maxTokens }),
     });
 
-    const parsed = parseChangeBlocks(outcome.result.text, {
-      existing: (path) => {
-        const absolute = join(workspace.root, path);
-        return context.hosts.fs.exists(absolute)
-          ? context.hosts.fs.readFile(absolute)
-          : null;
-      },
-    });
+    let parsed;
+    try {
+      parsed = parseChangeBlocks(outcome.result.text, {
+        existing: (path) => {
+          const absolute = join(workspace.root, path);
+          return context.hosts.fs.exists(absolute)
+            ? context.hosts.fs.readFile(absolute)
+            : null;
+        },
+      });
+    } catch (error) {
+      if (!(error instanceof ProposalParseError)) throw error;
+      // Keep what the model said, so the failure can be read rather than guessed.
+      const kept = saveUnparsed(
+        context.hosts.fs,
+        workspace.stateDir,
+        context.hosts.clock.now(),
+        outcome.result.text,
+      );
+      throw new ProposalParseError(
+        error.message,
+        `${error.hint ?? "The response did not follow the change format"}. The response is kept at ${relative(workspace.root, kept).split(sep).join("/")}`,
+      );
+    }
 
     const proposal: Proposal = {
       id: nextProposalId(
@@ -275,9 +293,20 @@ export const proposeApplyCommand: CommandDefinition<ApplyData> = {
       const proposal = resolveId(context, workspace.stateDir);
       // The state directory is left out: `propose` has just written the
       // proposal there, and `git checkout .` never touches it, so counting it
-      // made every documented propose-then-apply fail with exit 4.
+      // made every documented propose-then-apply fail with exit 4. The config
+      // file `orch init` creates is left out too while it is untracked, for
+      // the same reason on a first run; once committed it counts, because
+      // `git checkout .` would revert edits to it.
+      const repoPath = (path: string): string => relative(workspace.root, path).split(sep).join("/");
+      const configPath = repoPath(workspace.configPath);
+      const configTracked = context.hosts.proc.run(
+        "git",
+        ["ls-files", "--error-unmatch", "--", configPath],
+        workspace.root,
+      ).ok;
       const git = readGitStatus(context.hosts.proc, workspace.root, [
-        relative(workspace.root, workspace.stateDir).split(sep).join("/"),
+        repoPath(workspace.stateDir),
+        ...(configTracked ? [] : [configPath]),
       ]);
 
       ensureApplicable(proposal, git, context.options["force"] === true);

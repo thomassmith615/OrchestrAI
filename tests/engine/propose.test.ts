@@ -146,6 +146,35 @@ describe("propose apply", () => {
     expect(status?.args).toContain(":(exclude).orchestrai");
   });
 
+  it("does not count its own config file while it is untracked", async () => {
+    // `orch init` creates the config; on a fresh setup it is untracked, and
+    // counting it made the first apply exit 4.
+    const created = build({}, ["add a marker file"]);
+    await proposeCommand.execute(created.context);
+
+    const untracked = build({}, [], Object.fromEntries(created.fs.files), {
+      ...CLEAN_GIT,
+      "git ls-files": { code: 1 },
+    });
+    await proposeApplyCommand.execute(untracked.context);
+    const status = (untracked.context.hosts.proc as ReturnType<typeof fakeProcess>).calls.find(
+      (call) => call.command === "git" && call.args[0] === "status",
+    );
+    expect(status?.args).toContain(":(exclude)orchestrai.config.json");
+  });
+
+  it("still counts its config file once committed, since checkout would revert edits to it", async () => {
+    const created = build({}, ["add a marker file"]);
+    await proposeCommand.execute(created.context);
+
+    const tracked = build({}, [], Object.fromEntries(created.fs.files));
+    await proposeApplyCommand.execute(tracked.context);
+    const status = (tracked.context.hosts.proc as ReturnType<typeof fakeProcess>).calls.find(
+      (call) => call.command === "git" && call.args[0] === "status",
+    );
+    expect(status?.args).not.toContain(":(exclude)orchestrai.config.json");
+  });
+
   it("exits 3 when the gates fail after applying", async () => {
     const created = build({}, ["add a marker file"]);
     await proposeCommand.execute(created.context);

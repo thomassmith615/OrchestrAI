@@ -18,7 +18,12 @@ import type { ChangeKind, FileChange } from "./types.js";
 
 const FILE_BLOCK = /^<<<FILE[ \t]+(.+?)[ \t]*$/;
 const DELETE_BLOCK = /^<<<DELETE[ \t]+(.+?)[ \t]*>>>[ \t]*$/;
-const END_BLOCK = /^>>>[ \t]*$/;
+/**
+ * The closing marker. A bare `<<<FILE` or `<<<END` is accepted too: small
+ * models often close a block by repeating its opener, and without a path it
+ * cannot be an opener, so reading it as a close is unambiguous.
+ */
+const END_BLOCK = /^(?:>>>|<<<FILE|<<<END)[ \t]*$/;
 
 export class ProposalParseError extends OrchestraiError {
   constructor(message: string, hint?: string) {
@@ -71,7 +76,9 @@ export function parseChangeBlocks(
   response: string,
   options: ParseOptions,
 ): ParsedResponse {
-  const lines = response.split("\n");
+  // Accept CRLF as well: a stray carriage return would otherwise keep a
+  // closing marker from matching and fail the whole proposal.
+  const lines = response.split(/\r?\n/);
   const changes: FileChange[] = [];
   const notes: string[] = [];
 

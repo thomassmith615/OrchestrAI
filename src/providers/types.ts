@@ -90,9 +90,36 @@ export interface ProviderDescriptor {
   readonly credentialEnv: string;
   /** False for a provider that works without one. Defaults to true. */
   readonly credentialRequired?: boolean;
+  /**
+   * Whether a credential is needed at a given configured endpoint, for a
+   * provider where that depends on where it points (a local runtime needs
+   * none). Takes precedence over `credentialRequired` when present.
+   */
+  readonly credentialRequiredAt?: (baseUrl: string | null) => boolean;
   readonly defaultModel: string;
   readonly capabilities: ProviderCapabilities;
   create(options: ProviderOptions): Provider;
+}
+
+/** Whether this provider needs its credential, given the configured endpoint. */
+export function needsCredential(
+  descriptor: ProviderDescriptor,
+  baseUrl: string | null,
+): boolean {
+  if (descriptor.credentialRequiredAt !== undefined) {
+    return descriptor.credentialRequiredAt(baseUrl);
+  }
+  return descriptor.credentialRequired !== false;
+}
+
+/** True for an endpoint on this machine: localhost, 127.0.0.0/8 or ::1. */
+export function isLocalEndpoint(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+    return host === "localhost" || host === "::1" || /^127\./.test(host);
+  } catch {
+    return false;
+  }
 }
 
 export type ProviderErrorKind =

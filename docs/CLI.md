@@ -269,12 +269,18 @@ advisory rate table: a model with no known rate reports no cost rather than a
 wrong one, and totals say how many calls were unpriced.
 
 `baseUrl` points the OpenAI-compatible provider at any endpoint speaking the
-chat completions format, including local runtimes:
+chat completions format, including local runtimes. `provider add --base-url`
+saves it; `--set baseUrl=...` only overrides it for one command.
 
 ```bash
-orch provider add openai --model llama-3.1-70b
-orch config --set baseUrl=http://localhost:11434/v1
+orch provider add openai --model qwen3.5:4b --base-url http://localhost:11434/v1
 ```
+
+An endpoint on this machine (localhost, 127.0.0.0/8, ::1) needs no
+`OPENAI_API_KEY`, and none is sent unless one is set.
+
+A response that does not follow the change format is refused, and kept under
+`.orchestrai/unparsed/` so the reason can be read.
 
 ## Plugins
 

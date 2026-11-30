@@ -10,6 +10,7 @@ export {
   readProposal,
   requireProposal,
   saveProposal,
+  saveUnparsed,
   setStatus,
   stagedPath,
   PROPOSAL_SCHEMA_VERSION,

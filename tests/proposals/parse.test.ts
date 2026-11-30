@@ -1,4 +1,27 @@
 import { describe, expect, it } from "vitest";
+import { parseChangeBlocks as parseCrlf } from "../../src/proposals/parse.js";
+
+describe("parseChangeBlocks closing markers", () => {
+  it("accepts a bare <<<FILE as a close, as small models write it", () => {
+    const parsed = parseCrlf("Notes.\n<<<FILE a.txt\none\n<<<FILE\n\n<<<FILE b.txt\ntwo\n<<<END\nDone.", {
+      existing: () => null,
+    });
+    expect(parsed.changes.map((c) => [c.path, c.content])).toEqual([
+      ["a.txt", "one\n"],
+      ["b.txt", "two\n"],
+    ]);
+    expect(parsed.notes).toBe("Notes.\n\nDone.");
+  });
+});
+
+describe("parseChangeBlocks line endings", () => {
+  it("accepts a response with CRLF line endings", () => {
+    const parsed = parseCrlf("<<<FILE a.txt\r\nhello\r\n>>>\r\n", { existing: () => null });
+    expect(parsed.changes).toEqual([
+      { path: "a.txt", kind: "create", content: "hello\n", addedLines: 1, removedLines: 0 },
+    ]);
+  });
+});
 import { parseChangeBlocks, ProposalParseError } from "../../src/proposals/index.js";
 import type { ParsedResponse } from "../../src/proposals/index.js";
 

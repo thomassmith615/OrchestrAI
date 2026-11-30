@@ -77,6 +77,25 @@ export function saveProposal(
   fs.writeFile(join(dir, "proposal.json"), `${JSON.stringify(document, null, 2)}\n`);
 }
 
+export const UNPARSED_DIR = "unparsed";
+
+/**
+ * Keeps a model response that could not be parsed, so the reason can be read
+ * rather than guessed at. Returns the path it was written to.
+ */
+export function saveUnparsed(
+  fs: FileSystemHost,
+  stateDir: string,
+  now: number,
+  text: string,
+): string {
+  const dir = join(stateDir, UNPARSED_DIR);
+  fs.mkdir(dir);
+  const path = join(dir, `${nextProposalId(now, [])}.txt`);
+  fs.writeFile(path, text);
+  return path;
+}
+
 export function readProposal(
   fs: FileSystemHost,
   stateDir: string,
