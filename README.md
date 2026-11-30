@@ -2,37 +2,141 @@
 
 [![CI](https://github.com/thomassmith615/OrchestrAI/actions/workflows/ci.yml/badge.svg)](https://github.com/thomassmith615/OrchestrAI/actions/workflows/ci.yml)
 
-The coordination layer that sits above AI models and orchestrates the software
-engineering lifecycle.
+A command-line workflow engine for AI-assisted changes to a code repository. A
+model proposes a change; Orchestraᵢ stages it without touching the working
+tree, shows the diff, and on the developer's approval writes it and runs the
+project's own checks. Nothing is ever committed for you.
 
-Orchestraᵢ is not a model, an IDE, or a coding assistant. It is the workflow
-engine that turns AI assisted development into a structured, repeatable,
-human supervised process.
+It is not a model, an IDE, or a coding assistant, and it does not read personal
+data. The always-on, personal-data direction that was explored on the `homeOS`
+branch continued as a separate project, Harbor; this repository is the CLI.
 
-- [docs/CHARTER.md](docs/CHARTER.md) project constitution
-- [docs/CLI.md](docs/CLI.md) CLI philosophy, command surface, exit codes
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) layer map and standing rules
-- [docs/ROADMAP.md](docs/ROADMAP.md) Version 1 plan and current milestone
+**Status.** Version 1: the twelve milestones in [docs/ROADMAP.md](docs/ROADMAP.md)
+are implemented, with a CI workflow on Ubuntu. Providers: Anthropic, any
+OpenAI-compatible endpoint, and a deterministic offline mock.
 
-## Status
+## Example: propose, review, decide
 
-Version 1 is complete: all 12 milestones delivered. See
-[docs/ROADMAP.md](docs/ROADMAP.md).
+`examples/offline-loop.sh` runs the whole loop in a throwaway repository with the
+mock provider: no key, no network, no cost.
 
-## Requirements
+```
+$ orch propose "add a marker file"
+Proposal:  26113000025
+Status:    open
+Changes:   1 files, +3 -0
+create  MOCK.md  +3 -0
+[exit 0]                       # the working tree is unchanged
+
+$ orch propose show
++++ b/MOCK.md
+@@ -0,0 +1,3 @@
++# Mock proposal
+...
+
+$ orch propose reject          # declined: status rejected, nothing written
+[exit 0]
+
+$ orch propose "add a marker file"
+$ orch propose apply           # approved: written, then the project's checks run
+Written:    1 files
+typecheck:  INFO  no command configured
+lint:       INFO  no command configured
+test:       PASS  npm test (779ms)
+[exit 0]
+```
+
+With `--failing`, the sample project's test breaks once the file exists:
+
+```
+test:       FAIL  npm test
+1 gates failed. The tree was clean before this, so `git checkout .` reverts it.
+[exit 3]
+```
+
+A further `apply` while that change is uncommitted is refused with exit 4.
+
+## Quick start
 
 Node.js 20.11 or newer.
 
-## Getting started
-
 ```bash
-npm install
-npm run verify        # typecheck + lint + test + build
-npm link              # makes `orch` available on PATH
-orch info
+npm ci
+npm run build
+bash examples/offline-loop.sh             # the loop above
+bash examples/offline-loop.sh --failing   # the failing-check variant
 ```
 
-## The first interface
+To use it on a repository of your own:
+
+```bash
+npm link                      # puts `orch` on PATH
+cd /path/to/your/repo
+orch init && orch doctor
+orch provider add mock        # or anthropic, with ANTHROPIC_API_KEY set
+orch propose "<task>"
+```
+
+## How it works
+
+```mermaid
+flowchart TD
+  task["orch propose &lt;task&gt;"] --> ctx["Context pack<br/>repo scan, memory, token budget"]
+  ctx --> model["Provider<br/>mock, Anthropic, OpenAI-compatible"]
+  model --> staged["Proposal staged in .orchestrai/proposals/<br/>working tree untouched"]
+  staged --> review["Developer: orch propose show"]
+  review -->|reject| rejected["Marked rejected<br/>nothing written, exit 0"]
+  review -->|apply| clean{"Working tree clean?"}
+  clean -->|no| refuse["Refused, exit 4"]
+  clean -->|yes| write["Files written"]
+  write --> gates{"typecheck, lint, test<br/>from the project's toolchain"}
+  gates -->|pass| ok["exit 0<br/>developer commits"]
+  gates -->|fail| fail["exit 3<br/>files left; git checkout . undoes"]
+```
+
+The approval boundary is the gap between `propose` and `apply`: the model's
+output is data in `.orchestrai/` until a person runs `apply`, and the clean-tree
+precondition is what makes `git checkout .` a complete undo afterwards. The
+engine is surface agnostic: commands are neutral definitions in `src/engine`,
+and the CLI, the read-only dashboard, and any future surface share one
+registry. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the layer map,
+[docs/CLI.md](docs/CLI.md) the command contract and exit codes, and
+[docs/CHARTER.md](docs/CHARTER.md) the principles the rest follows.
+
+## Verification
+
+On Windows 10, Node 22, branch `rc/portfolio-prep`:
+
+| Check | Result |
+| --- | --- |
+| `npm run verify` (typecheck, lint, test, build) | passes; 381 tests |
+| `bash examples/offline-loop.sh` | exit codes 0, 0, 0, 0, 0, 2, 0, 0, 0, 4 as described above |
+| `bash examples/offline-loop.sh --failing` | the same, with exit 3 from the failing test gate |
+
+Before this branch the suite had 78 failures on Windows, and three Windows
+defects in the product: local plugins could not load, every npm-based gate
+failed without running, and `apply` refused to run straight after `propose`
+on any platform. All three are fixed with regression tests. CI covers Ubuntu
+only.
+
+Not verified here: the Anthropic and OpenAI providers against live endpoints,
+which need keys.
+
+## Limitations
+
+- The change protocol replaces whole files. Line counts in a proposal summary
+  are the old and new file lengths, not a diff stat.
+- Gates run whatever the detected toolchain offers. A project with no
+  typecheck or lint script gets those reported as not configured, not as
+  passing.
+- A failing gate leaves the applied files in place; undoing is `git checkout .`
+  by design rather than an automatic rollback.
+- The npm name `orchestrai` belongs to an unrelated package, so `orch update`,
+  which looks that name up, cannot say anything true about this project, and
+  `npm publish` would collide. On this machine it reports that the registry
+  could not be reached. A scoped name would resolve both.
+
+## Command reference
 
 The `orch` CLI is interface number one. The engine underneath it is surface
 agnostic: commands are neutral definitions in `src/engine`, and a dashboard,
