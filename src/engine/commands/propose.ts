@@ -39,7 +39,7 @@ import type {
   CommandResult,
   ReportField,
 } from "../command.js";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 
 export interface ProposeData {
   readonly proposal: Proposal;
@@ -273,7 +273,12 @@ export const proposeApplyCommand: CommandDefinition<ApplyData> = {
     return attempt(() => {
       const workspace = requireWorkspace(context);
       const proposal = resolveId(context, workspace.stateDir);
-      const git = readGitStatus(context.hosts.proc, workspace.root);
+      // The state directory is left out: `propose` has just written the
+      // proposal there, and `git checkout .` never touches it, so counting it
+      // made every documented propose-then-apply fail with exit 4.
+      const git = readGitStatus(context.hosts.proc, workspace.root, [
+        relative(workspace.root, workspace.stateDir).split(sep).join("/"),
+      ]);
 
       ensureApplicable(proposal, git, context.options["force"] === true);
 

@@ -130,6 +130,22 @@ describe("propose apply", () => {
     );
   });
 
+  it("does not count its own state directory as a dirty tree", async () => {
+    // `propose` writes the proposal under .orchestrai/, untracked until the user
+    // commits it. Counting that made the documented propose-then-apply exit 4.
+    const created = build({}, ["add a marker file"]);
+    await proposeCommand.execute(created.context);
+
+    const applying = build({}, [], Object.fromEntries(created.fs.files));
+    await proposeApplyCommand.execute(applying.context);
+
+    const proc = applying.context.hosts.proc as ReturnType<typeof fakeProcess>;
+    const status = proc.calls.find(
+      (call) => call.command === "git" && call.args[0] === "status",
+    );
+    expect(status?.args).toContain(":(exclude).orchestrai");
+  });
+
   it("exits 3 when the gates fail after applying", async () => {
     const created = build({}, ["add a marker file"]);
     await proposeCommand.execute(created.context);

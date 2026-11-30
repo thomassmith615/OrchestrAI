@@ -105,10 +105,21 @@ function readHead(proc: ProcessHost, root: string): GitCommit | null {
   return sha.length === 0 ? null : { sha, shortSha, subject };
 }
 
-export function readGitStatus(proc: ProcessHost, root: string): GitStatus {
+/**
+ * @param exclude Paths, relative to `root`, left out of the counts. Used to keep
+ * Orchestrai's own records from making a tree look dirty.
+ */
+export function readGitStatus(
+  proc: ProcessHost,
+  root: string,
+  exclude: readonly string[] = [],
+): GitStatus {
+  const pathspec =
+    exclude.length === 0 ? [] : ["--", ".", ...exclude.map((path) => `:(exclude)${path}`)];
+
   const result = proc.run(
     "git",
-    ["status", "--porcelain=v2", "--branch", "--untracked-files=normal"],
+    ["status", "--porcelain=v2", "--branch", "--untracked-files=normal", ...pathspec],
     root,
   );
 
