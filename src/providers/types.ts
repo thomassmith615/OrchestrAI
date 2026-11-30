@@ -88,6 +88,8 @@ export interface ProviderDescriptor {
   readonly id: string;
   readonly displayName: string;
   readonly credentialEnv: string;
+  /** False for a provider that works without one. Defaults to true. */
+  readonly credentialRequired?: boolean;
   readonly defaultModel: string;
   readonly capabilities: ProviderCapabilities;
   create(options: ProviderOptions): Provider;

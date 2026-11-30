@@ -78,6 +78,9 @@ export const mockProvider: ProviderDescriptor = {
   id: "mock",
   displayName: "Mock (deterministic, offline)",
   credentialEnv: "ORCH_MOCK_KEY",
+  // It never reads the key; asking for one sent people looking for a value
+  // that does not matter.
+  credentialRequired: false,
   defaultModel: MOCK_MODEL,
   capabilities: { streaming: true, tools: false, contextTokens: 100_000 },
 

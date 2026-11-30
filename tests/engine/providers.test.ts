@@ -49,6 +49,27 @@ describe("providersCommand", () => {
     );
   });
 
+  it("does not ask for a credential the mock provider never reads", async () => {
+    const fs = seed();
+    const context = fakeContext({
+      workspace,
+      args: ["mock"],
+      config: configWith(fs),
+      hosts: fakeHosts({ fs }),
+    });
+
+    const added = await providerAddCommand.execute(context);
+    expect(added.report.notes).toEqual([]);
+    expect(added.report.fields.find((field) => field.label === "Credential")).toMatchObject({
+      value: "none needed",
+      status: "pass",
+    });
+
+    const listed = await providersCommand.execute(context);
+    const mock = listed.report.fields.find((field) => field.label.startsWith("mock"));
+    expect(mock).toMatchObject({ value: "no credential needed", status: "pass" });
+  });
+
   it("warns rather than fails when a credential is absent", async () => {
     const fs = seed({ provider: "anthropic" });
     const result = await providersCommand.execute(

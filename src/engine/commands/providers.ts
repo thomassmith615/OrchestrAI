@@ -17,6 +17,7 @@ export interface ProviderStatus {
   readonly selected: boolean;
   readonly credentialEnv: string;
   readonly credentialPresent: boolean;
+  readonly credentialRequired: boolean;
   readonly defaultModel: string;
   readonly streaming: boolean;
   /** Populated only under --verify. */
@@ -93,6 +94,7 @@ export const providersCommand: CommandDefinition<ProvidersData> = {
         selected: isSelected,
         credentialEnv: descriptor.credentialEnv,
         credentialPresent: credential !== undefined && credential !== "",
+        credentialRequired: descriptor.credentialRequired !== false,
         defaultModel: descriptor.defaultModel,
         streaming: descriptor.capabilities.streaming,
       };
@@ -116,15 +118,17 @@ export const providersCommand: CommandDefinition<ProvidersData> = {
           ? "pass"
           : entry.reachable === false
             ? "fail"
-            : entry.credentialPresent
+            : entry.credentialPresent || !entry.credentialRequired
               ? "pass"
               : "warn";
 
       const detail =
         entry.detail ??
-        (entry.credentialPresent
-          ? `${entry.credentialEnv} set`
-          : `${entry.credentialEnv} not set`);
+        (!entry.credentialRequired
+          ? "no credential needed"
+          : entry.credentialPresent
+            ? `${entry.credentialEnv} set`
+            : `${entry.credentialEnv} not set`);
 
       return {
         label: entry.selected ? `${entry.id} *` : entry.id,
