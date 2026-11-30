@@ -131,13 +131,31 @@ export const nodeProcessHost: ProcessHost = {
     cwd: string,
     options: ProcessOptions = {},
   ): ProcessResult {
-    const result = spawnSync(command, [...args], {
+    const spawnOptions = {
       cwd,
-      encoding: "utf8",
+      encoding: "utf8" as const,
       shell: false,
       maxBuffer: 32 * 1024 * 1024,
       ...(options.timeoutMs === undefined ? {} : { timeout: options.timeoutMs }),
-    });
+    };
+
+    let result = spawnSync(command, [...args], spawnOptions);
+
+    // On Windows npm, npx, pnpm and yarn are `.cmd` shims, which cannot be
+    // started without a shell, so every npm-based gate failed before it ran.
+    // Only a command that was not found is retried through cmd.exe; anything
+    // that is a real executable, git included, still runs shell-free.
+    if (
+      process.platform === "win32" &&
+      result.error !== undefined &&
+      (result.error as NodeJS.ErrnoException).code === "ENOENT"
+    ) {
+      result = spawnSync(
+        process.env["ComSpec"] ?? "cmd.exe",
+        ["/d", "/s", "/c", command, ...args],
+        spawnOptions,
+      );
+    }
 
     const timedOut =
       result.error !== undefined &&
