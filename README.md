@@ -15,7 +15,49 @@ branch continued as a separate project, Harbor; this repository is the CLI.
 are implemented, with a CI workflow on Ubuntu. Providers: Anthropic, any
 OpenAI-compatible endpoint, and a deterministic offline mock.
 
-## Example: propose, review, decide
+## A real session with a local model
+
+`examples/record-local-session.mjs` runs OrchestrAI for real against a model on
+this machine (qwen3.5:4b through Ollama: no key, nothing leaves localhost) on a
+throwaway copy of `examples/invoice/`, and records every command, its output,
+exit code and time. Abridged, from the session the portfolio replays:
+
+```
+$ orch provider add openai --model qwen3.5:4b --base-url http://localhost:11434/v1
+Credential:  PASS  none needed (local endpoint)
+
+$ orch propose "Add an optional discount code to total(). SAVE10 takes 10% off
+  the subtotal before tax; an unknown code throws a RangeError. Add tests for both."
+Changes:   2 files, +44 -32                               [exit 0, 7.9 s]
+$ git status --short                       # staged, not written: nothing to show
+$ orch propose apply
+lint:      PASS  npm run lint
+test:      FAIL  npm test                  # the model used assert.rejects on a sync call
+1 gates failed. The tree was clean before this, so `git checkout .` reverts it.
+$ git checkout .
+
+$ orch propose "... Assert the error with assert.throws(fn, RangeError)."
+$ orch propose apply
+test:      FAIL  npm test                  # ReferenceError: it shadowed subtotal()
+$ git checkout .
+
+$ orch propose "... and compute expected totals in integer cents."
+$ orch propose apply
+lint:      PASS  npm run lint
+test:      PASS  npm test                  # 5 of 5
+$ git commit -qam 'invoice: SAVE10 discount code'
+
+$ orch history
+Spend:     3 calls, 6682 tokens, $0.00 (3 unpriced)
+```
+
+A small local model is a fair test of the approval boundary: it is often
+wrong, and nothing it wrote reached a commit until the project's own tests
+passed. It is also nondeterministic. This is the sixth of six recordings: the
+first two surfaced defects now fixed (below), and three made after the fixes
+ended without a passing change in four attempts.
+
+## Example: propose, review, decide (offline)
 
 `examples/offline-loop.sh` runs the whole loop in a throwaway repository with the
 mock provider: no key, no network, no cost.
@@ -77,6 +119,14 @@ orch provider add mock        # or anthropic, with ANTHROPIC_API_KEY set
 orch propose "<task>"
 ```
 
+With a local model instead, and no key:
+
+```bash
+ollama pull qwen3.5:4b
+orch provider add openai --model qwen3.5:4b --base-url http://localhost:11434/v1
+node examples/record-local-session.mjs session.json   # the recorded session above
+```
+
 ## How it works
 
 ```mermaid
@@ -109,7 +159,8 @@ On Windows 10, Node 22, branch `rc/portfolio-prep`:
 
 | Check | Result |
 | --- | --- |
-| `npm run verify` (typecheck, lint, test, build) | passes; 381 tests |
+| `npm run verify` (typecheck, lint, test, build) | passes; 393 tests |
+| `node examples/record-local-session.mjs` against qwen3.5:4b in Ollama | a real propose, two failing gates, revert, a passing apply; recording above |
 | `bash examples/offline-loop.sh` | exit codes 0, 0, 0, 0, 0, 2, 0, 0, 0, 4 as described above |
 | `bash examples/offline-loop.sh --failing` | the same, with exit 3 from the failing test gate |
 
@@ -118,6 +169,24 @@ defects in the product: local plugins could not load, every npm-based gate
 failed without running, and `apply` refused to run straight after `propose`
 on any platform. All three are fixed with regression tests. CI covers Ubuntu
 only.
+
+Recording real sessions against a local model found five more defects, each
+fixed with a regression test:
+
+- The OpenAI-compatible provider demanded `OPENAI_API_KEY` even at a local
+  endpoint, and the documented `orch config --set baseUrl=...` changed nothing
+  past that one command, so the next request went to api.openai.com.
+  `provider add --base-url` now saves the endpoint, and a local one needs no key.
+- The context sent to the model included `.orchestrai/`: earlier proposals,
+  rejected and failed ones too, packed as if they were project source. Every
+  retry showed the model its own wrong code, and prompts grew until a small
+  context window overflowed.
+- `apply` counted the untracked `orchestrai.config.json` that `init` creates
+  as uncommitted work, so the first apply on a fresh setup exited 4.
+- A reply that broke the change format was discarded. It is now kept under
+  `.orchestrai/unparsed/` and the error says where.
+- Closing markers written as `<<<FILE` (a common small-model slip) and CRLF
+  line endings failed the whole proposal; both are accepted.
 
 Not verified here: the Anthropic and OpenAI providers against live endpoints,
 which need keys.
