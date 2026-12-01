@@ -57,6 +57,31 @@ passed. It is also nondeterministic. This is the sixth of six recordings: the
 first two surfaced defects now fixed (below), and three made after the fixes
 ended without a passing change in four attempts.
 
+## A real feature in a large repository
+
+`examples/actual/record.mjs` records OrchestrAI with `claude-fable-5-2` on
+[Actual](https://github.com/actualbudget/actual), the open source budgeting app
+(4,465 files, about 327,000 lines of TypeScript), checked out at the commit
+before its maintainers added a Quarterly interval to custom reports
+(`7caedc7c4`). The request is plain English, with no file names or search terms:
+
+```
+orch propose --max-tokens 96000 "In custom reports the Interval dropdown has Daily, Weekly, Monthly and Yearly. Add Quarterly, ..."
+```
+
+- `orch context` ranks every file by the request's rarest words and packs 56
+  into a 300,000-token budget, leaving about 3,300 out.
+- The model's first reply names 10 files it has not seen and declines to guess.
+  OrchestrAI fetches them and asks once more; the second reply changes 9 files
+  and adds 2 test files.
+- `apply` runs typecheck, lint and the web app's tests. Lint fails on 8 style
+  and data files the change never touched; narrowed to TypeScript, `orch test`
+  passes everything.
+- The maintainers' version changed 12 files, 7 of them the same.
+
+`examples/actual/finish.mjs` runs the local steps after `apply`. Both read
+`ANTHROPIC_API_KEY` and `ORCH_CLI` from the environment and scrub the key and
+local paths from the recording.
 ## Example: propose, review, decide (offline)
 
 `examples/offline-loop.sh` runs the whole loop in a throwaway repository with the
@@ -161,6 +186,7 @@ On Windows 10, Node 22, branch `rc/portfolio-prep`:
 | --- | --- |
 | `npm run verify` (typecheck, lint, test, build) | passes; 393 tests |
 | `node examples/record-local-session.mjs` against qwen3.5:4b in Ollama | a real propose, two failing gates, revert, a passing apply; recording above |
+| `examples/actual/record.mjs` with claude-fable-5-2 on Actual | a 9-file feature from a plain request; typecheck, lint (TypeScript) and 1,420 web tests pass |
 | `bash examples/offline-loop.sh` | exit codes 0, 0, 0, 0, 0, 2, 0, 0, 0, 4 as described above |
 | `bash examples/offline-loop.sh --failing` | the same, with exit 3 from the failing test gate |
 
