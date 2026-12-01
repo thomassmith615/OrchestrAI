@@ -331,7 +331,7 @@ export const proposeApplyCommand: CommandDefinition<ApplyData> = {
       if (context.options["verify"] !== false) {
         gates = runGates({
           root: workspace.root,
-          toolchain: detectToolchain(context.hosts.fs, workspace.root),
+          toolchain: detectToolchain(context.hosts.fs, workspace.root, requireConfig(context).values),
           proc: context.hosts.proc,
           clock: context.hosts.clock,
           gates: VALIDATION_GATES,

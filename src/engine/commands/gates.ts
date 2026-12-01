@@ -82,7 +82,7 @@ function execute(
   gates: readonly GateName[],
 ): Promise<CommandResult<GateCommandData>> {
   const workspace = requireWorkspace(context);
-  const toolchain = detectToolchain(context.hosts.fs, workspace.root);
+  const toolchain = detectToolchain(context.hosts.fs, workspace.root, context.config?.values);
 
   const timeoutOption = context.options["timeout"];
   const timeoutMs =

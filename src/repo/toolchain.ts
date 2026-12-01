@@ -251,7 +251,35 @@ const DETECTORS = [
  * Returns the first ecosystem whose manifest is present. Polyglot repositories
  * report the first match; Milestone 8 revisits this if it becomes limiting.
  */
-export function detectToolchain(fs: FileSystemHost, root: string): Toolchain {
+/** Gate commands from configuration, each replacing the detected one when set. */
+export interface GateOverrides {
+  readonly testCommand?: string | null;
+  readonly lintCommand?: string | null;
+  readonly typecheckCommand?: string | null;
+}
+
+function parseCommand(text: string | null | undefined): ToolCommand | null {
+  const parts = (text ?? "").trim().split(/\s+/).filter((part) => part.length > 0);
+  const [command, ...args] = parts;
+  return command === undefined ? null : { command, args };
+}
+
+/** The toolchain with any configured gate commands put in place of the detected ones. */
+export function withGateOverrides(toolchain: Toolchain, overrides: GateOverrides): Toolchain {
+  return {
+    ...toolchain,
+    test: parseCommand(overrides.testCommand) ?? toolchain.test,
+    lint: parseCommand(overrides.lintCommand) ?? toolchain.lint,
+    typecheck: parseCommand(overrides.typecheckCommand) ?? toolchain.typecheck,
+  };
+}
+
+export function detectToolchain(fs: FileSystemHost, root: string, overrides?: GateOverrides): Toolchain {
+  const detected = detectToolchainFromFiles(fs, root);
+  return overrides === undefined ? detected : withGateOverrides(detected, overrides);
+}
+
+function detectToolchainFromFiles(fs: FileSystemHost, root: string): Toolchain {
   for (const detect of DETECTORS) {
     const found = detect(fs, root);
     if (found !== null) {

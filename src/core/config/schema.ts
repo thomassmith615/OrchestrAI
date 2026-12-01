@@ -29,6 +29,14 @@ export interface ConfigValues {
   readonly maxRetries: number;
   /** Per-request deadline, in seconds. */
   readonly requestTimeout: number;
+  /**
+   * Gate commands, when the repository's own scripts are not what a change
+   * should be judged by: in a monorepo, the packages it touches rather than
+   * every package. Null uses the detected script.
+   */
+  readonly testCommand: string | null;
+  readonly lintCommand: string | null;
+  readonly typecheckCommand: string | null;
   /** Plugin module specifiers, resolved relative to the repository root. */
   readonly plugins: readonly string[];
 }
@@ -83,6 +91,21 @@ export const CONFIG_FIELDS: Readonly<Record<ConfigKey, FieldSpec>> = {
     env: "ORCH_CONTEXT_BUDGET",
     description: "Token budget for assembled context",
   },
+  testCommand: {
+    kind: "nullableString",
+    env: "ORCH_TEST_COMMAND",
+    description: "Command for the test gate, instead of the detected one",
+  },
+  lintCommand: {
+    kind: "nullableString",
+    env: "ORCH_LINT_COMMAND",
+    description: "Command for the lint gate, instead of the detected one",
+  },
+  typecheckCommand: {
+    kind: "nullableString",
+    env: "ORCH_TYPECHECK_COMMAND",
+    description: "Command for the typecheck gate, instead of the detected one",
+  },
   baseUrl: {
     kind: "nullableString",
     env: "ORCH_BASE_URL",
@@ -123,6 +146,9 @@ export const DEFAULT_CONFIG: ConfigValues = {
   fallbackProvider: null,
   maxRetries: 3,
   requestTimeout: 120,
+  testCommand: null,
+  lintCommand: null,
+  typecheckCommand: null,
   plugins: [],
 };
 

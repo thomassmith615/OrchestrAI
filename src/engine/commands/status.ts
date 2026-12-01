@@ -124,7 +124,7 @@ export const statusCommand: CommandDefinition<StatusData> = {
       fs: context.hosts.fs,
       ignore: config.values.ignore,
     });
-    const toolchain = detectToolchain(context.hosts.fs, workspace.root);
+    const toolchain = detectToolchain(context.hosts.fs, workspace.root, config.values);
 
     const descriptor = findProvider(config.values.provider);
     const model =

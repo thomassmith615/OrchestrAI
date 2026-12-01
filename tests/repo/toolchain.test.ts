@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectToolchain, formatCommand } from "../../src/repo/index.js";
+import { detectToolchain, withGateOverrides, formatCommand } from "../../src/repo/index.js";
 import { fakeFileSystem } from "../support/fakes.js";
 import type { Toolchain } from "../../src/repo/index.js";
 
@@ -93,5 +93,30 @@ describe("detectToolchain", () => {
     expect(detect({ "/repo/package.json": "{ broken" }).ecosystem).toBe(
       "unknown",
     );
+  });
+});
+
+describe("withGateOverrides", () => {
+  const detected = {
+    ecosystem: "node",
+    packageManager: "yarn",
+    build: null,
+    test: { command: "yarn", args: ["test"] },
+    lint: { command: "yarn", args: ["lint"] },
+    typecheck: null,
+    ci: null,
+    manifests: ["package.json"],
+  } as const;
+
+  it("puts a configured command in place of the detected one", () => {
+    const result = withGateOverrides(detected, { testCommand: "yarn workspace web test" });
+    expect(result.test).toEqual({ command: "yarn", args: ["workspace", "web", "test"] });
+    expect(result.lint).toEqual(detected.lint);
+  });
+
+  it("leaves a gate alone when its command is null or blank", () => {
+    const result = withGateOverrides(detected, { lintCommand: null, typecheckCommand: "  " });
+    expect(result.lint).toEqual(detected.lint);
+    expect(result.typecheck).toBeNull();
   });
 });

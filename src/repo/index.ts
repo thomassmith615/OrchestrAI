@@ -1,5 +1,5 @@
 export { scanRepository, DEFAULT_MAX_FILES, DEFAULT_MAX_FILE_BYTES } from "./scan.js";
-export { detectToolchain, formatCommand } from "./toolchain.js";
+export { detectToolchain, formatCommand, withGateOverrides } from "./toolchain.js";
 export { detectLanguage, isBinaryName } from "./languages.js";
 export {
   CLEAN_STATUS,

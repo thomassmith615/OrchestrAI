@@ -101,7 +101,7 @@ export const milestoneCommand: CommandDefinition<MilestoneData> = {
         stateDir: workspace.stateDir,
         hosts: context.hosts,
         logger: context.logger,
-        toolchain: detectToolchain(context.hosts.fs, workspace.root),
+        toolchain: detectToolchain(context.hosts.fs, workspace.root, requireConfig(context).values),
         milestone,
         apply: context.options["apply"] === true,
         ai: aiPort(

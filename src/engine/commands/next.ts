@@ -76,7 +76,7 @@ export const nextCommand: CommandDefinition<NextData> = {
         stateDir: workspace.stateDir,
         hosts: context.hosts,
         logger: context.logger,
-        toolchain: detectToolchain(context.hosts.fs, workspace.root),
+        toolchain: detectToolchain(context.hosts.fs, workspace.root, requireConfig(context).values),
         milestone,
         apply: false,
         ai: aiPort(
