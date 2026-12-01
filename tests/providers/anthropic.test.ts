@@ -151,4 +151,18 @@ describe("anthropicProvider", () => {
     expect(result.text).toBe("ok");
     expect(result.provider).toBe("anthropic");
   });
+
+  it("streams a long reply asked for whole, so headers come back at once", async () => {
+    const http = fakeHttp({
+      lines: [
+        'data: {"type":"content_block_delta","delta":{"text":"long"}}',
+        'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}',
+      ],
+    });
+
+    const result = await provider(http).complete({ ...request, maxTokens: 64_000 });
+
+    expect(result.text).toBe("long");
+    expect(JSON.parse(http.requests[0]?.body ?? "{}")).toMatchObject({ stream: true });
+  });
 });

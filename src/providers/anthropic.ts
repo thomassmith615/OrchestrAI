@@ -211,6 +211,9 @@ function readUsage(event: Record<string, unknown>): Partial<TokenUsage> {
   };
 }
 
+/** Replies allowed to run longer than this are streamed even when asked for whole. */
+const STREAM_ABOVE_TOKENS = 8000;
+
 export const anthropicProvider: ProviderDescriptor = {
   id: "anthropic",
   displayName: "Anthropic",
@@ -223,7 +226,7 @@ export const anthropicProvider: ProviderDescriptor = {
     const baseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
     const timeoutMs = options.timeoutMs;
 
-    return {
+    const provider: Provider = {
       id: "anthropic",
       displayName: anthropicProvider.displayName,
       credentialEnv: CREDENTIAL_ENV,
@@ -231,6 +234,15 @@ export const anthropicProvider: ProviderDescriptor = {
       capabilities: anthropicProvider.capabilities,
 
       async complete(request: CompletionRequest): Promise<CompletionResult> {
+        // A long reply sent in one piece has no headers until it is finished,
+        // and Node's fetch gives up on headers after five minutes. Stream it
+        // instead and collect the result.
+        if ((request.maxTokens ?? 0) > STREAM_ABOVE_TOKENS) {
+          for await (const chunk of provider.stream!(request)) {
+            if (chunk.type === "done") return chunk.result;
+          }
+          throw new ProviderError("anthropic", "transport", "The stream ended without a result");
+        }
         const model = request.model ?? configuredModel;
         const apiKey = requireCredential(options.env);
         const response = await send(
@@ -341,5 +353,6 @@ export const anthropicProvider: ProviderDescriptor = {
         };
       },
     };
+    return provider;
   },
 };
