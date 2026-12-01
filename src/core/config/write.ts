@@ -21,7 +21,8 @@ function readRaw(
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(fs.readFile(path));
+    // Windows editors often save JSON with a byte-order mark; it is not part of the JSON.
+    parsed = JSON.parse(fs.readFile(path).replace(/^\uFEFF/, ""));
   } catch {
     throw new ConfigurationError(
       `${path} is not valid JSON`,

@@ -7,6 +7,7 @@
  * chosen", and `orch context` has to be able to answer it.
  */
 import type { FileEntry } from "../repo/scan.js";
+import { stem as stemWord, taskTerms } from "./terms.js";
 
 export interface RankedFile {
   readonly file: FileEntry;
@@ -27,6 +28,33 @@ export interface RankOptions {
    * uses, the mistake it repeats.
    */
   readonly read?: (path: string) => string | null;
+  /**
+   * The task in plain language. Its words are weighed by how rare they are in
+   * this repository: a word in every file says nothing, one in six files says
+   * where to look. Needs `read`.
+   */
+  readonly task?: string;
+}
+
+/** A task word and how much finding it in a file is worth, from 0 to 1. */
+export interface TaskTerm {
+  readonly term: string;
+  readonly weight: number;
+  /** Files that mention it. */
+  readonly files: number;
+}
+
+/** Points for a task word in a file's path, and in its contents, at full weight. */
+const TASK_PATH_MATCH = 12;
+const TASK_CONTENT_MATCH = 6;
+/** Files up to this size earn full points for task words. */
+const TASK_FULL_BYTES = 40_000;
+/** A word in more than this share of files is too common to point anywhere. */
+const TASK_COMMON = 0.2;
+
+interface TaskScoring {
+  readonly terms: readonly (TaskTerm & { readonly stem: string })[];
+  readonly text: (path: string) => string;
 }
 
 /** Points per focus term found in a file's contents (a path match earns 10). */
@@ -69,7 +97,11 @@ function looksLikeTest(path: string): boolean {
   return TEST_MARKERS.some((marker) => lower.includes(marker));
 }
 
-export function scoreFile(file: FileEntry, options: RankOptions = {}): RankedFile {
+export function scoreFile(
+  file: FileEntry,
+  options: RankOptions = {},
+  task: TaskScoring | null = null,
+): RankedFile {
   const reasons: string[] = [];
   let score = 1;
 
@@ -125,6 +157,26 @@ export function scoreFile(file: FileEntry, options: RankOptions = {}): RankedFil
     }
   }
 
+  if (task) {
+    const lowerPath = file.path.toLowerCase();
+    const text = task.text(file.path);
+    const found: string[] = [];
+    let points = 0;
+    for (const t of task.terms) {
+      if (lowerPath.includes(t.stem)) points += TASK_PATH_MATCH * t.weight;
+      else if (text.includes(t.stem)) points += TASK_CONTENT_MATCH * t.weight;
+      else continue;
+      found.push(t.term);
+    }
+    if (found.length > 0) {
+      // A changelog or a data dump mentions every word eventually. Past about
+      // 40 KB a match is worth less, in proportion to how much text it hid in.
+      points *= Math.min(1, Math.sqrt(TASK_FULL_BYTES / Math.max(1, file.bytes)));
+      score += Math.round(points * 10) / 10;
+      reasons.push(`about ${found.join(", ")}`);
+    }
+  }
+
   if (options.recent?.includes(file.path) === true) {
     score += 4;
     reasons.push("recently changed");
@@ -148,10 +200,55 @@ export function rankFiles(
   files: readonly FileEntry[],
   options: RankOptions = {},
 ): readonly RankedFile[] {
-  return files
-    .filter((file) => !file.binary && !file.oversized)
-    .map((file) => scoreFile(file, options))
+  const candidates = files.filter((file) => !file.binary && !file.oversized);
+  const task = taskScoring(candidates, options);
+  return candidates
+    .map((file) => scoreFile(file, options, task))
     .sort(
       (a, b) => b.score - a.score || a.file.path.localeCompare(b.file.path),
     );
+}
+
+/**
+ * The task's words, weighted by rarity across the candidates, or null when
+ * there is no task or no way to read files.
+ */
+function taskScoring(files: readonly FileEntry[], options: RankOptions): TaskScoring | null {
+  if (!options.task || !options.read || files.length === 0) return null;
+  const cache = new Map<string, string>();
+  const text = (path: string): string => {
+    let value = cache.get(path);
+    if (value === undefined) {
+      value = (options.read?.(path) ?? "").toLowerCase();
+      cache.set(path, value);
+    }
+    return value;
+  };
+  const terms = weighTaskTerms(files, options.task, text);
+  return terms.length === 0 ? null : { terms, text };
+}
+
+/**
+ * Weighs each task word by inverse document frequency, scaled to 0..1: a word
+ * in one file weighs 1, one in a fifth of the files or more weighs nothing.
+ */
+export function weighTaskTerms(
+  files: readonly FileEntry[],
+  task: string,
+  text: (path: string) => string,
+): (TaskTerm & { stem: string })[] {
+  const n = files.length;
+  const result: (TaskTerm & { stem: string })[] = [];
+  for (const term of taskTerms(task)) {
+    const s = stemWord(term);
+    let df = 0;
+    for (const file of files) {
+      if (file.path.toLowerCase().includes(s) || text(file.path).includes(s)) df += 1;
+    }
+    // In a handful of files every word is "common"; rarity only means something at scale.
+    if (df === 0 || (n >= 10 && df / n > TASK_COMMON)) continue;
+    const weight = n < 2 ? 1 : Math.log(n / df) / Math.log(n);
+    result.push({ term, stem: s, files: df, weight: Math.round(weight * 100) / 100 });
+  }
+  return result.sort((a, b) => b.weight - a.weight);
 }

@@ -111,6 +111,8 @@ export async function completeWithContext(
     toolchain,
     budget: config.values.contextBudget,
     ...(request.focus === undefined ? {} : { focus: request.focus }),
+    // The task as written picks the files: no search terms needed.
+    ...(request.variables?.["task"] ? { task: request.variables["task"] } : {}),
     recent: recentlyChanged(context.hosts.proc, workspace.root),
     notes: recalled.map((entry) => ({
       title: `${entry.record.kind}: ${entry.record.title}`,

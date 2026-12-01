@@ -6,7 +6,7 @@
  * platform, and a packer whose decisions cannot be inspected is a packer
  * nobody can debug. It costs nothing to run and makes no network calls.
  */
-import { packContext, recentlyChanged } from "../../context/index.js";
+import { packContext, recentlyChanged, weighTaskTerms } from "../../context/index.js";
 import { detectToolchain, scanRepository } from "../../repo/index.js";
 import { promptRef, findPrompt, renderPrompt } from "../../prompts/index.js";
 import { requireConfig, requireWorkspace } from "../command.js";
@@ -20,6 +20,7 @@ export interface ContextData {
   readonly included: readonly IncludedFile[];
   readonly dropped: readonly DroppedFile[];
   readonly focus: readonly string[];
+  readonly task: string;
   readonly prompt: string | null;
 }
 
@@ -32,12 +33,13 @@ export const contextCommand: CommandDefinition<ContextData> = {
   summary: "Show what would be sent to a provider, and what would be dropped",
   args: [
     {
-      name: "focus",
-      description: "Terms to prioritize, e.g. a feature or module name",
+      name: "task",
+      description: "The task in plain words, as you would give it to propose",
       required: false,
     },
   ],
   options: [
+    { flags: "--focus <terms>", description: "Exact terms to prioritize, comma separated" },
     { flags: "--show <count>", description: "How many included files to list (default 15)" },
     { flags: "--dropped", description: "List files dropped for budget reasons" },
     { flags: "--print", description: "Print the assembled context itself" },
@@ -49,11 +51,12 @@ export const contextCommand: CommandDefinition<ContextData> = {
     const workspace = requireWorkspace(context);
     const config = requireConfig(context);
 
-    const focusArg = context.args[0];
+    const task = (context.args[0] ?? "").trim();
+    const focusOption = context.options["focus"];
     const focus =
-      focusArg === undefined || focusArg.length === 0
-        ? []
-        : focusArg.split(/[,\s]+/).filter((term) => term.length > 0);
+      typeof focusOption === "string"
+        ? focusOption.split(/[,\s]+/).filter((term) => term.length > 0)
+        : [];
 
     const scan = scanRepository({
       root: workspace.root,
@@ -69,8 +72,26 @@ export const contextCommand: CommandDefinition<ContextData> = {
       toolchain,
       budget: config.values.contextBudget,
       focus,
+      ...(task === "" ? {} : { task }),
       recent: recentlyChanged(context.hosts.proc, workspace.root),
     });
+
+    // The task's words that steered the ranking, rarest first.
+    const read = (path: string): string => {
+      try {
+        return context.hosts.fs.readFile(`${workspace.root}/${path}`).toLowerCase();
+      } catch {
+        return "";
+      }
+    };
+    const weighed =
+      task === ""
+        ? []
+        : weighTaskTerms(
+            scan.files.filter((file) => !file.binary && !file.oversized),
+            task,
+            read,
+          );
 
     const promptId = context.options["prompt"];
     const rendered =
@@ -101,6 +122,17 @@ export const contextCommand: CommandDefinition<ContextData> = {
       },
       ...(focus.length > 0
         ? [{ label: "Focus", value: focus.join(", ") }]
+        : []),
+      ...(weighed.length > 0
+        ? [
+            {
+              label: "Steered by",
+              value: weighed
+                .slice(0, 6)
+                .map((term) => `${term.term} (${String(term.files)} files)`)
+                .join(", "),
+            },
+          ]
         : []),
       ...(rendered === null
         ? []
@@ -144,6 +176,7 @@ export const contextCommand: CommandDefinition<ContextData> = {
         included: packed.included,
         dropped: packed.dropped,
         focus,
+        task,
         prompt: rendered,
       },
       report: { fields, notes: ["", "Included, highest ranked first:", ...notes] },

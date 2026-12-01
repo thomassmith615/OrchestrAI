@@ -65,6 +65,8 @@ export interface PackOptions {
   readonly budget: number;
   readonly focus?: readonly string[];
   readonly recent?: readonly string[];
+  /** The task in plain language, ranked by its rarest words. */
+  readonly task?: string;
   /** Recalled knowledge, budgeted before files because it is denser. */
   readonly notes?: readonly ContextNote[];
   readonly estimate?: TokenEstimator;
@@ -111,8 +113,9 @@ export function packContext(options: PackOptions): PackedContext {
   const rankOptions: RankOptions = {
     ...(options.focus === undefined ? {} : { focus: options.focus }),
     ...(options.recent === undefined ? {} : { recent: options.recent }),
-    // Contents are read only to rank against focus terms, and only when there are any.
-    ...(options.focus !== undefined && options.focus.length > 0
+    ...(options.task === undefined || options.task.trim() === '' ? {} : { task: options.task }),
+    // Contents are read only to rank against focus terms or a task, and only when there are any.
+    ...((options.focus !== undefined && options.focus.length > 0) || (options.task ?? '').trim() !== ''
       ? {
           read: (path: string): string | null => {
             try {
@@ -182,7 +185,9 @@ export function packContext(options: PackOptions): PackedContext {
     const section = fence(ranked.file.path, content);
     const cost = estimate(section);
 
-    if (tokens + cost > usable) {
+    // One file worth more than a quarter of the budget would crowd out the
+    // dozens of smaller ones that usually matter more; leave it for the model to ask about.
+    if (tokens + cost > usable || (usable >= 20_000 && cost > usable / 4)) {
       dropped.push({
         path: ranked.file.path,
         reason: "budget",

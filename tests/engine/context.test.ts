@@ -59,12 +59,26 @@ describe("contextCommand", () => {
     );
   });
 
-  it("accepts focus terms as a positional argument", async () => {
+  it("takes the task in plain words and ranks by what it is about", async () => {
+    const result = await contextCommand.execute(
+      context(
+        { "/repo/src/auth/session.ts": "export function login() {}", "/repo/src/other.ts": "y" },
+        {},
+        ["The login button should remember the user"],
+      ),
+    );
+
+    expect(result.data.task).toBe("The login button should remember the user");
+    expect(result.data.included[0]?.path).toBe("src/auth/session.ts");
+    expect(result.data.included[0]?.reasons.join(" ")).toContain("about login");
+  });
+
+  it("accepts exact focus terms with --focus", async () => {
     const result = await contextCommand.execute(
       context(
         { "/repo/src/auth/login.ts": "x", "/repo/src/other.ts": "y" },
-        {},
-        ["auth,login"],
+        { focus: "auth,login" },
+        [],
       ),
     );
 
