@@ -22,7 +22,7 @@ import {
   saveUnparsed,
   setStatus,
 } from "../../proposals/index.js";
-import { detectToolchain, readGitStatus } from "../../repo/index.js";
+import { detectToolchain, readGitStatus, scanRepository } from "../../repo/index.js";
 import {
   readGateRun,
   recordGateRun,
@@ -112,10 +112,12 @@ export const proposeCommand: CommandDefinition<ProposeData> = {
     }
 
     const focusOption = context.options["focus"];
+    // Without --focus the task as written picks the files, each word weighed by
+    // how rare it is in the repository.
     const focus =
       typeof focusOption === "string"
         ? focusOption.split(/[,\s]+/).filter((term) => term.length > 0)
-        : task.split(/[^a-zA-Z0-9_-]+/).filter((term) => term.length > 3);
+        : undefined;
 
     const maxTokensOption = context.options["maxTokens"];
     const maxTokens =
@@ -123,14 +125,41 @@ export const proposeCommand: CommandDefinition<ProposeData> = {
         ? Number.parseInt(maxTokensOption, 10)
         : undefined;
 
-    const outcome = await completeWithContext(context, {
-      promptId: "propose",
-      variables: { task },
-      focus,
-      ...(maxTokens === undefined || Number.isNaN(maxTokens)
-        ? {}
-        : { maxTokens }),
-    });
+    const ask = (pinned?: readonly string[]): ReturnType<typeof completeWithContext> =>
+      completeWithContext(context, {
+        promptId: "propose",
+        variables: { task },
+        ...(focus === undefined ? {} : { focus }),
+        ...(pinned === undefined ? {} : { pinned }),
+        ...(maxTokens === undefined || Number.isNaN(maxTokens)
+          ? {}
+          : { maxTokens }),
+      });
+
+    let outcome = await ask();
+    // A model that will not guess names the files it is missing. Fetch them and
+    // ask once more, rather than leave the developer to go and find them.
+    const firstRound = outcome;
+    const asked = requestedFiles(
+      outcome.result.text,
+      scanRepository({ root: workspace.root, fs: context.hosts.fs, ignore: config.values.ignore }).files.map(
+        (file) => file.path,
+      ),
+      outcome.packed.included.map((file) => file.path),
+    );
+    const readExisting = (path: string): string | null => {
+      const absolute = join(workspace.root, path);
+      return context.hosts.fs.exists(absolute) ? context.hosts.fs.readFile(absolute) : null;
+    };
+    let firstChanges = 1;
+    try {
+      firstChanges = parseChangeBlocks(outcome.result.text, { existing: readExisting }).changes.length;
+    } catch {
+      // Unparseable: handled below, with the reply kept for reading.
+    }
+    if (asked.length > 0 && firstChanges === 0) {
+      outcome = await ask(asked);
+    }
 
     let parsed;
     try {
@@ -179,6 +208,13 @@ export const proposeCommand: CommandDefinition<ProposeData> = {
     saveProposal(context.hosts.fs, workspace.stateDir, proposal);
 
     const notes: string[] = [];
+    if (outcome !== firstRound) {
+      notes.push(
+        "",
+        `First reply: no changes, and ${String(asked.length)} files it had not seen named as missing. Asked again with them included:`,
+        ...asked.map((path) => `  ${path}`),
+      );
+    }
     if (parsed.notes.length > 0) {
       notes.push("", parsed.notes);
     }
@@ -188,7 +224,6 @@ export const proposeCommand: CommandDefinition<ProposeData> = {
       notes.push("", ...diffStat(proposal));
     }
 
-    void config;
 
     return {
       data: { proposal, summary: changeSummary(proposal.changes) },
@@ -420,3 +455,24 @@ export const proposeRejectCommand: CommandDefinition<{ proposal: Proposal }> = {
     });
   },
 };
+
+/**
+ * Files a reply names in backticks that exist in the repository and were not
+ * in the context it saw. A partial path ("spreadsheets/makeQuery.ts") is
+ * matched by suffix and kept only when it is unambiguous.
+ */
+export function requestedFiles(
+  text: string,
+  repository: readonly string[],
+  seen: readonly string[],
+): string[] {
+  const seenSet = new Set(seen);
+  const found: string[] = [];
+  for (const match of text.matchAll(/`([^`\s]+\.[A-Za-z]{1,5})`/g)) {
+    const mention = match[1]!.replace(/^\.?\//, "");
+    const candidates = repository.filter((path) => path === mention || path.endsWith(`/${mention}`));
+    const path = candidates.length === 1 ? candidates[0]! : undefined;
+    if (path !== undefined && !seenSet.has(path) && !found.includes(path)) found.push(path);
+  }
+  return found;
+}

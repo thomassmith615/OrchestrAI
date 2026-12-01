@@ -24,6 +24,7 @@ function pack(
     recent?: string[];
     headroom?: number;
     notes?: { title: string; body: string }[];
+    pinned?: string[];
   } = {},
 ): PackedContext {
   const fs = fakeFileSystem(files);
@@ -38,6 +39,7 @@ function pack(
     ...(options.recent === undefined ? {} : { recent: options.recent }),
     ...(options.headroom === undefined ? {} : { headroom: options.headroom }),
     ...(options.notes === undefined ? {} : { notes: options.notes }),
+    ...(options.pinned === undefined ? {} : { pinned: options.pinned }),
   });
 }
 
@@ -239,5 +241,16 @@ describe("recentlyChanged", () => {
 
   it("returns nothing when git is unavailable", () => {
     expect(recentlyChanged(fakeProcess({ ok: false }), "/repo")).toEqual([]);
+  });
+});
+
+describe("pinned files", () => {
+  it("go in first, ahead of everything ranked, and say why", () => {
+    const packed = pack(
+      { "/repo/package.json": "{}", "/repo/src/index.ts": "x", "/repo/src/deep/a/b/helper.ts": "y" },
+      { pinned: ["src/deep/a/b/helper.ts"] },
+    );
+    expect(packed.included[0]?.path).toBe("src/deep/a/b/helper.ts");
+    expect(packed.included[0]?.reasons[0]).toBe("asked for by the model");
   });
 });

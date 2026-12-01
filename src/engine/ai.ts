@@ -22,6 +22,8 @@ export interface AiRequest {
   readonly variables?: Readonly<Record<string, string>>;
   readonly focus?: readonly string[];
   readonly maxTokens?: number;
+  /** Paths to put in the context ahead of everything ranked. */
+  readonly pinned?: readonly string[];
 }
 
 export interface AiOutcome {
@@ -111,6 +113,7 @@ export async function completeWithContext(
     toolchain,
     budget: config.values.contextBudget,
     ...(request.focus === undefined ? {} : { focus: request.focus }),
+    ...(request.pinned === undefined ? {} : { pinned: request.pinned }),
     // The task as written picks the files: no search terms needed.
     ...(request.variables?.["task"] ? { task: request.variables["task"] } : {}),
     recent: recentlyChanged(context.hosts.proc, workspace.root),

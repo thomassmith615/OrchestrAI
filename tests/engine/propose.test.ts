@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   proposeApplyCommand,
-  proposeCommand,
+  proposeCommand, requestedFiles,
   proposeListCommand,
   proposeRejectCommand,
   proposeShowCommand,
@@ -272,5 +272,27 @@ describe("reviewCommand", () => {
     }
     const added = [...fs.files.keys()].filter((path) => !before.has(path));
     expect(added).toEqual(["/repo/.orchestrai/usage.jsonl"]);
+  });
+});
+
+describe("requestedFiles", () => {
+  const repo = [
+    "packages/core/src/shared/months.ts",
+    "packages/web/src/reports/spreadsheets/makeQuery.ts",
+    "packages/web/src/reports/ReportOptions.ts",
+    "packages/web/src/a/index.ts",
+    "packages/web/src/b/index.ts",
+  ];
+
+  it("finds files a reply names, by full or partial path, that it had not seen", () => {
+    const text = "I need `packages/core/src/shared/months.ts` and `spreadsheets/makeQuery.ts`; I saw `ReportOptions.ts`.";
+    expect(requestedFiles(text, repo, ["packages/web/src/reports/ReportOptions.ts"])).toEqual([
+      "packages/core/src/shared/months.ts",
+      "packages/web/src/reports/spreadsheets/makeQuery.ts",
+    ]);
+  });
+
+  it("skips a name that matches more than one file", () => {
+    expect(requestedFiles("see `index.ts`", repo, [])).toEqual([]);
   });
 });

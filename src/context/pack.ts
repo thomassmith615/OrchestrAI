@@ -67,6 +67,8 @@ export interface PackOptions {
   readonly recent?: readonly string[];
   /** The task in plain language, ranked by its rarest words. */
   readonly task?: string;
+  /** Paths to include ahead of everything ranked, e.g. files the model asked for. */
+  readonly pinned?: readonly string[];
   /** Recalled knowledge, budgeted before files because it is denser. */
   readonly notes?: readonly ContextNote[];
   readonly estimate?: TokenEstimator;
@@ -168,7 +170,18 @@ export function packContext(options: PackOptions): PackedContext {
     }
   }
 
-  for (const ranked of rankFiles(options.scan.files, rankOptions)) {
+  // Pinned files go first, in the order given; the rest follow by rank.
+  const pinned = new Set(options.pinned ?? []);
+  const ranking = rankFiles(options.scan.files, rankOptions);
+  const ordered = [
+    ...(options.pinned ?? [])
+      .map((path) => ranking.find((entry) => entry.file.path === path))
+      .filter((entry): entry is (typeof ranking)[number] => entry !== undefined)
+      .map((entry) => ({ ...entry, reasons: ["asked for by the model", ...entry.reasons] })),
+    ...ranking.filter((entry) => !pinned.has(entry.file.path)),
+  ];
+
+  for (const ranked of ordered) {
     let content: string;
     try {
       content = options.fs.readFile(join(options.root, ranked.file.path));
