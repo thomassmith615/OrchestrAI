@@ -20,7 +20,17 @@ export interface RankOptions {
   readonly focus?: readonly string[];
   /** Paths touched by recent commits, relative to the repository root. */
   readonly recent?: readonly string[];
+  /**
+   * Reads a file's text, so focus terms can match what a file says and not
+   * only what it is called. In a large repository the file a task concerns is
+   * usually found by its contents: the function it calls, the constant it
+   * uses, the mistake it repeats.
+   */
+  readonly read?: (path: string) => string | null;
 }
+
+/** Points per focus term found in a file's contents (a path match earns 10). */
+const CONTENT_MATCH = 4;
 
 /** Files that describe the project rather than implement it. */
 const ENTRY_NAMES: ReadonlySet<string> = new Set([
@@ -103,6 +113,15 @@ export function scoreFile(file: FileEntry, options: RankOptions = {}): RankedFil
     if (hits.length > 0) {
       score += 10 * hits.length;
       reasons.push(`matches ${hits.join(", ")}`);
+    }
+
+    const text = options.read?.(file.path);
+    if (text) {
+      const mentioned = focus.filter((term) => !hits.includes(term) && text.includes(term));
+      if (mentioned.length > 0) {
+        score += CONTENT_MATCH * mentioned.length;
+        reasons.push(`mentions ${mentioned.join(", ")}`);
+      }
     }
   }
 

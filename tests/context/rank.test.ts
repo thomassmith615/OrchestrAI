@@ -93,3 +93,28 @@ describe("rankFiles", () => {
     expect(ranked[0]).toBe("src/auth/login.ts");
   });
 });
+
+describe("content matches", () => {
+  const files: Record<string, string> = {
+    "src/getWeek/index.ts": "return Math.trunc(diff / millisecondsInWeek) + 1;",
+    "src/addDays/index.ts": "date.setDate(date.getDate() + amount);",
+    "src/differenceInCalendarDays/index.ts": "return Math.trunc((left - right) / millisecondsInDay);",
+  };
+  const read = (path: string): string | null => files[path] ?? null;
+
+  it("ranks files that say what the task is about above ones only named near it", () => {
+    const ranked = rankFiles(
+      Object.keys(files).map((path) => entry(path)),
+      { focus: ["Math.trunc", "millisecondsInWeek"], read },
+    );
+    expect(ranked[0]?.file.path).toBe("src/getWeek/index.ts");
+    expect(ranked[0]?.reasons).toContain("mentions Math.trunc, millisecondsInWeek");
+    expect(ranked[2]?.file.path).toBe("src/addDays/index.ts");
+  });
+
+  it("does not read contents when there is no focus", () => {
+    let reads = 0;
+    rankFiles([entry("src/a.ts")], { read: () => (reads++, "") });
+    expect(reads).toBe(0);
+  });
+});

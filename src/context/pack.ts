@@ -111,6 +111,18 @@ export function packContext(options: PackOptions): PackedContext {
   const rankOptions: RankOptions = {
     ...(options.focus === undefined ? {} : { focus: options.focus }),
     ...(options.recent === undefined ? {} : { recent: options.recent }),
+    // Contents are read only to rank against focus terms, and only when there are any.
+    ...(options.focus !== undefined && options.focus.length > 0
+      ? {
+          read: (path: string): string | null => {
+            try {
+              return options.fs.readFile(join(options.root, path));
+            } catch {
+              return null;
+            }
+          },
+        }
+      : {}),
   };
 
   const included: IncludedFile[] = [];
